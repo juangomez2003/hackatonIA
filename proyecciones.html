@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Predictor de Tráfico Vehicular</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      padding: 40px;
+    }
+    
+    h1 {
+      color: #667eea;
+      margin-bottom: 10px;
+      font-size: 2em;
+    }
+    
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 0.95em;
+    }
+    
+    .section {
+      margin-bottom: 30px;
+      padding: 20px;
+      background: #f8f9fa;
+      border-radius: 10px;
+    }
+    
+    .section-title {
+      font-size: 1.2em;
+      color: #333;
+      margin-bottom: 15px;
+      font-weight: 600;
+    }
+    
+    .input-group {
+      margin-bottom: 20px;
+    }
+    
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: #555;
+      font-weight: 500;
+    }
+    
+    input[type="text"],
+    select,
+    input[type="file"] {
+      width: 100%;
+      padding: 12px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 1em;
+      transition: all 0.3s;
+    }
+    
+    input[type="text"]:focus,
+    select:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    
+    .search-container {
+      position: relative;
+    }
+    
+    #municipios-lista {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: white;
+      border: 2px solid #e0e0e0;
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      max-height: 200px;
+      overflow-y: auto;
+      z-index: 1000;
+      list-style: none;
+    }
+    
+    #municipios-lista li {
+      padding: 12px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    
+    #municipios-lista li:hover {
+      background: #f0f0f0;
+    }
+    
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    
+    button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      flex: 1;
+    }
+    
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-secondary {
+      background: #e0e0e0;
+      color: #666;
+    }
+    
+    .btn-secondary:hover {
+      background: #d0d0d0;
+    }
+    
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    
+    #result {
+      margin-top: 30px;
+      padding: 20px;
+      background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+      border-radius: 10px;
+      border-left: 4px solid #667eea;
+      white-space: pre-line;
+      line-height: 1.6;
+      font-size: 1.05em;
+      display: none;
+    }
+    
+    #result.show {
+      display: block;
+      animation: slideIn 0.3s ease-out;
+    }
+    
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .status {
+      padding: 10px;
+      border-radius: 6px;
+      margin-top: 10px;
+      font-size: 0.9em;
+    }
+    
+    .status-success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    
+    .status-info {
+      background: #d1ecf1;
+      color: #0c5460;
+      border: 1px solid #bee5eb;
+    }
+    
+    .traffic-level {
+      display: inline-block;
+      padding: 5px 15px;
+      border-radius: 20px;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    
+    .traffic-low {
+      background: #d4edda;
+      color: #155724;
+    }
+    
+    .traffic-medium {
+      background: #fff3cd;
+      color: #856404;
+    }
+    
+    .traffic-high {
+      background: #f8d7da;
+      color: #721c24;
+    }
+    
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-left: 10px;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🚗 Predictor de Tráfico Vehicular</h1>
+    <p class="subtitle">Sistema de predicción con IA para municipios de Colombia</p>
+    
+    <div class="section">
+      <div class="section-title">📁 Cargar Datos (Opcional)</div>
+      <div class="input-group">
+        <label for="csvFile">Archivo CSV con datos históricos:</label>
+        <input type="file" id="csvFile" accept=".csv">
+        <div id="csvStatus"></div>
+      </div>
+    </div>
+    
+    <div class="section">
+      <div class="section-title">📍 Seleccionar Municipio</div>
+      <div class="input-group">
+        <label for="municipio-busqueda">Buscar municipio:</label>
+        <div class="search-container">
+          <input type="text" id="municipio-busqueda" placeholder="Escribe para buscar...">
+          <ul id="municipios-lista"></ul>
+        </div>
+        <div class="button-group">
+          <button class="btn-secondary" id="resetBusqueda">Limpiar</button>
+        </div>
+      </div>
+    </div>
+    
+    <div class="section">
+      <div class="section-title">⚙️ Parámetros de Predicción</div>
+      <div class="input-group">
+        <label for="hora">Hora del día:</label>
+        <select id="hora"></select>
+      </div>
+      <div class="input-group">
+        <label for="clima">Condición climática:</label>
+        <select id="clima"></select>
+      </div>
+      <div class="input-group">
+        <label for="dia">Día de la semana:</label>
+        <select id="dia"></select>
+      </div>
+    </div>
+    
+    <button class="btn-primary" id="predictBtn" disabled>
+      🔮 Realizar Predicción
+    </button>
+    
+    <div id="result"></div>
+  </div>
+
+  <script>
+    // ==================== CONFIGURACIÓN ====================
+    const municipios = [
+      "Bogotá D.C", "Agua de Dios", "Albán", "Anapoima", "Anolaima", "Apulo", "Arbeláez",
+      "Beltrán", "Bituima", "Tena", "Fusagasugá", "Soacha", "Cota", "Zipaquirá", "Chía",
+      "Funza", "Madrid", "Mosquera", "Tabio", "Tenjo", "La Calera", "Sibaté", "Cajicá",
+      "Villa de Leyva", "Girardot", "Villavicencio", "Ibagué", "Duitama", "Tunja",
+      "Bucaramanga", "Medellín", "Cali", "Barranquilla", "Cartagena"
+    ];
+
+    const horasDefault = [
+      "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", 
+      "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", 
+      "18:00", "19:00", "20:00"
+    ];
+    
+    const climasDefault = ["Soleado", "Nublado", "Lluvia"];
+    const diasDefault = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+    // ==================== VARIABLES GLOBALES ====================
+    let model = null;
+    let municipioSeleccionado = null;
+    let modeloEntrenado = false;
+    let climaCategorias = {};
+    let diaCategorias = {};
+    let horasDisponibles = [...horasDefault];
+
+    // ==================== INICIALIZACIÓN ====================
+    function inicializarCategorias() {
+      climaCategorias = {};
+      diaCategorias = {};
+      climasDefault.forEach((v, i) => climaCategorias[v] = i);
+      diasDefault.forEach((v, i) => diaCategorias[v] = i);
+    }
+
+    function llenarSelect(id, opciones) {
+      const select = document.getElementById(id);
+      select.innerHTML = '';
+      opciones.forEach(opcion => {
+        const option = document.createElement('option');
+        option.value = opcion;
+        option.textContent = opcion;
+        select.appendChild(option);
+      });
+    }
+
+    function inicializar() {
+      inicializarCategorias();
+      llenarSelect('hora', horasDisponibles);
+      llenarSelect('clima', climasDefault);
+      llenarSelect('dia', diasDefault);
+    }
+
+    // ==================== BÚSQUEDA DE MUNICIPIOS ====================
+    const busqueda = document.getElementById('municipio-busqueda');
+    const lista = document.getElementById('municipios-lista');
+
+    busqueda.addEventListener('input', function() {
+      const texto = this.value.toLowerCase().trim();
+      lista.innerHTML = '';
+      
+      if (texto.length === 0) {
+        return;
+      }
+      
+      const resultados = municipios.filter(m => 
+        m.toLowerCase().includes(texto)
+      ).slice(0, 10);
+      
+      resultados.forEach(mun => {
+        const li = document.createElement('li');
+        li.textContent = mun;
+        li.onclick = function() {
+          municipioSeleccionado = mun;
+          busqueda.value = mun;
+          lista.innerHTML = '';
+          document.getElementById('predictBtn').disabled = false;
+        };
+        lista.appendChild(li);
+      });
+    });
+
+    document.getElementById('resetBusqueda').addEventListener('click', function() {
+      busqueda.value = '';
+      lista.innerHTML = '';
+      municipioSeleccionado = null;
+      document.getElementById('predictBtn').disabled = true;
+      const resultDiv = document.getElementById('result');
+      resultDiv.classList.remove('show');
+    });
+
+    // ==================== PROCESAMIENTO DE CSV ====================
+    document.getElementById('csvFile').addEventListener('change', async function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const statusDiv = document.getElementById('csvStatus');
+      statusDiv.innerHTML = '<div class="status status-info">Procesando CSV... <span class="loading"></span></div>';
+
+      try {
+        const text = await file.text();
+        const data = procesarCSV(text);
+        
+        if (data.length === 0) {
+          throw new Error('El CSV no contiene datos válidos');
+        }
+
+        await entrenarModelo(data);
+        
+        statusDiv.innerHTML = `<div class="status status-success">✓ Modelo entrenado exitosamente con ${data.length} registros</div>`;
+      } catch (error) {
+        statusDiv.innerHTML = `<div class="status status-info">⚠ ${error.message}. Se usará predicción basada en API.</div>`;
+        modeloEntrenado = false;
+      }
+    });
+
+    function procesarCSV(text) {
+      const lineas = text.trim().split('\n');
+      if (lineas.length < 2) return [];
+
+      const headers = lineas[0].toLowerCase().split(',').map(h => h.trim());
+      
+      // Reiniciar categorías
+      inicializarCategorias();
+      horasDisponibles = [...horasDefault];
+      
+      const climasEnCSV = new Set();
+      const diasEnCSV = new Set();
+      const horasEnCSV = new Set();
+
+      // Primera pasada: identificar valores únicos
+      for (let i = 1; i < lineas.length; i++) {
+        const valores = lineas[i].split(',').map(v => v.trim());
+        if (valores.length < 4) continue;
+
+        const hora = valores[1];
+        const clima = valores[3];
+        const dia = valores[4];
+
+        if (hora) horasEnCSV.add(hora);
+        if (clima) climasEnCSV.add(clima);
+        if (dia) diasEnCSV.add(dia);
+      }
+
+      // Actualizar categorías con valores del CSV
+      let climaIdx = climasDefault.length;
+      climasEnCSV.forEach(clima => {
+        if (!(clima in climaCategorias)) {
+          climaCategorias[clima] = climaIdx++;
+        }
+      });
+
+      let diaIdx = diasDefault.length;
+      diasEnCSV.forEach(dia => {
+        if (!(dia in diaCategorias)) {
+          diaCategorias[dia] = diaIdx++;
+        }
+      });
+
+      // Actualizar horas disponibles
+      if (horasEnCSV.size > 0) {
+        horasDisponibles = Array.from(horasEnCSV).sort();
+      }
+
+      // Actualizar selects
+      llenarSelect('hora', horasDisponibles);
+      llenarSelect('clima', Object.keys(climaCategorias));
+      llenarSelect('dia', Object.keys(diaCategorias));
+
+      // Segunda pasada: procesar datos
+      const datosNumericos = [];
+      for (let i = 1; i < lineas.length; i++) {
+        const valores = lineas[i].split(',').map(v => v.trim());
+        if (valores.length < 5) continue;
+
+        const hora = valores[1];
+        const vehiculos = parseFloat(valores[2]);
+        const clima = valores[3];
+        const dia = valores[4];
+
+        if (!hora || isNaN(vehiculos) || !clima || !dia) continue;
+
+        const horaNum = parseInt(hora.replace(':', ''));
+        const climaIdx = climaCategorias[clima];
+        const diaIdx = diaCategorias[dia];
+
+        if (climaIdx !== undefined && diaIdx !== undefined && !isNaN(horaNum)) {
+          datosNumericos.push([horaNum, climaIdx, diaIdx, vehiculos]);
+        }
+      }
+
+      return datosNumericos;
+    }
+
+    async function entrenarModelo(data) {
+      const xs = data.map(d => d.slice(0, 3));
+      const ys = data.map(d => [d[3]]);
+
+      model = tf.sequential({
+        layers: [
+          tf.layers.dense({ units: 32, activation: 'relu', inputShape: [3] }),
+          tf.layers.dropout({ rate: 0.2 }),
+          tf.layers.dense({ units: 16, activation: 'relu' }),
+          tf.layers.dense({ units: 1, activation: 'linear' })
+        ]
+      });
+
+      model.compile({
+        optimizer: tf.train.adam(0.01),
+        loss: 'meanSquaredError',
+        metrics: ['mae']
+      });
+
+      const xsTensor = tf.tensor2d(xs);
+      const ysTensor = tf.tensor2d(ys);
+
+      await model.fit(xsTensor, ysTensor, {
+        epochs: 100,
+        batchSize: 32,
+        validationSplit: 0.2,
+        verbose: 0,
+        callbacks: {
+          onEpochEnd: (epoch, logs) => {
+            if (epoch % 25 === 0) {
+              console.log(`Época ${epoch}: loss = ${logs.loss.toFixed(4)}`);
+            }
+          }
+        }
+      });
+
+      xsTensor.dispose();
+      ysTensor.dispose();
+      
+      modeloEntrenado = true;
+    }
+
+    // ==================== PREDICCIÓN CON API ====================
+    async function obtenerPromedioAPI(municipio) {
+      try {
+        const url = 'https://www.datos.gov.co/resource/8yi9-t44c.json';
+        const response = await fetch(`${url}?municipio=${encodeURIComponent(municipio)}&$limit=1000`);
+        
+        if (!response.ok) throw new Error('Error en la API');
+        
+        const datos = await response.json();
+        
+        if (datos.length === 0) {
+          return calcularPromedioBase(municipio);
+        }
+
+        let total = 0;
+        let cuenta = 0;
+        
+        datos.forEach(registro => {
+          if (registro.total_vehiculos) {
+            const valor = parseFloat(registro.total_vehiculos);
+            if (!isNaN(valor)) {
+              total += valor;
+              cuenta++;
+            }
+          }
+        });
+
+        return cuenta > 0 ? total / cuenta : calcularPromedioBase(municipio);
+      } catch (error) {
+        console.error('Error al consultar API:', error);
+        return calcularPromedioBase(municipio);
+      }
+    }
+
+    function calcularPromedioBase(municipio) {
+      const municipiosGrandes = ['Bogotá D.C', 'Medellín', 'Cali', 'Barranquilla', 'Cartagena'];
+      const municipiosMedianos = ['Soacha', 'Bucaramanga', 'Villavicencio', 'Ibagué', 'Tunja'];
+      
+      if (municipiosGrandes.some(m => municipio.includes(m))) return 500;
+      if (municipiosMedianos.some(m => municipio.includes(m))) return 300;
+      return 150;
+    }
+
+    function aplicarAjustes(base, horaNum, climaIdx, diaIdx) {
+      let ajuste = base;
+
+      // Ajuste por hora pico
+      if (horaNum >= 600 && horaNum < 900) ajuste *= 1.4;
+      else if (horaNum >= 1700 && horaNum < 2000) ajuste *= 1.3;
+      else if (horaNum >= 1200 && horaNum < 1400) ajuste *= 1.1;
+      else if (horaNum >= 2200 || horaNum < 600) ajuste *= 0.6;
+      else ajuste *= 0.9;
+
+      // Ajuste por clima
+      if (climaIdx === 2) ajuste *= 0.75; // Lluvia
+      else if (climaIdx === 1) ajuste *= 0.9; // Nublado
+
+      // Ajuste por día
+      if (diaIdx >= 5) ajuste *= 0.7; // Fin de semana
+
+      return ajuste;
+    }
+
+    // ==================== PREDICCIÓN ====================
+    document.getElementById('predictBtn').addEventListener('click', async function() {
+      if (!municipioSeleccionado) return;
+
+      const btn = this;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Prediciendo... <span class="loading"></span>';
+
+      try {
+        const horaStr = document.getElementById('hora').value;
+        const clima = document.getElementById('clima').value;
+        const dia = document.getElementById('dia').value;
+
+        const horaNum = parseInt(horaStr.replace(':', ''));
+        const climaIdx = climaCategorias[clima] ?? 0;
+        const diaIdx = diaCategorias[dia] ?? 0;
+
+        let trafico;
+        let metodo;
+
+        // PREDICCIÓN INDEPENDIENTE: CSV no considera el municipio
+        if (modeloEntrenado && model) {
+          const input = tf.tensor2d([[horaNum, climaIdx, diaIdx]]);
+          const pred = model.predict(input);
+          const resultado = await pred.data();
+          input.dispose();
+          pred.dispose();
+          
+          trafico = resultado[0];
+          metodo = 'CSV';
+        } else {
+          // Solo API usa el municipio seleccionado
+          const base = await obtenerPromedioAPI(municipioSeleccionado);
+          trafico = aplicarAjustes(base, horaNum, climaIdx, diaIdx);
+          metodo = 'API';
+        }
+
+        trafico = Math.max(0, Math.round(trafico));
+
+        let nivel, claseNivel;
+        if (trafico < 200) {
+          nivel = "🟢 Poco tráfico";
+          claseNivel = "traffic-low";
+        } else if (trafico < 400) {
+          nivel = "🟡 Tráfico moderado";
+          claseNivel = "traffic-medium";
+        } else {
+          nivel = "🔴 Tráfico alto";
+          claseNivel = "traffic-high";
+        }
+
+        const resultDiv = document.getElementById('result');
+        resultDiv.innerHTML = `
+          <strong>📊 Resultado de la Predicción</strong>
+          
+          📍 <strong>Municipio seleccionado:</strong> ${municipioSeleccionado}
+          🕐 <strong>Hora:</strong> ${horaStr}
+          ☁️ <strong>Clima:</strong> ${clima}
+          📅 <strong>Día:</strong> ${dia}
+          
+          🚗 <strong>Vehículos estimados:</strong> ${trafico}
+          
+          <span class="traffic-level ${claseNivel}">${nivel}</span>
+          
+          <div style="margin-top: 15px; font-size: 0.9em; color: #666;">
+            💡 <strong>Método de predicción:</strong> ${metodo === 'CSV' ? 'Modelo entrenado con CSV (independiente del municipio)' : 'Algoritmo con datos de API específicos del municipio'}
+          </div>
+        `;
+        resultDiv.classList.add('show');
+
+      } catch (error) {
+        console.error('Error en predicción:', error);
+        const resultDiv = document.getElementById('result');
+        resultDiv.innerHTML = `
+          <div style="color: #721c24;">
+            ⚠️ <strong>Error en la predicción:</strong> ${error.message}
+          </div>
+        `;
+        resultDiv.classList.add('show');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '🔮 Realizar Predicción';
+      }
+    });
+
+    // ==================== INICIAR APP ====================
+    window.addEventListener('load', inicializar);
+
+    // Cerrar lista al hacer clic fuera
+    document.addEventListener('click', function(e) {
+      if (!e.target.closest('.search-container')) {
+        lista.innerHTML = '';
+      }
+    });
+  </script>
+</body>
+</html>
